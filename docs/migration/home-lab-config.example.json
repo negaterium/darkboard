@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "title": "Home Lab",
+  "subtitle": "Import or export this PC's Home Lab configuration",
+  "interval_ms": 300000,
+  "services": []
+}

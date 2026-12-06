@@ -1,0 +1,33 @@
+export component SurfaceSheen inherits Rectangle {
+    in property <length> corner-radius: 12px;
+    in property <bool> compact: false;
+    in property <bool> rog: false;
+    in property <brush> panel-sheen;
+    in property <brush> card-sheen;
+    in property <color> accent-bright;
+
+    border-radius: corner-radius;
+    clip: true;
+    background: compact ? card-sheen : panel-sheen;
+
+    Rectangle {
+        x: 2px;
+        y: 0px;
+        width: max(0px, parent.width - 4px);
+        height: 1px;
+        border-radius: 1px;
+        background: accent-bright;
+        opacity: compact ? 0.16 : 0.24;
+    }
+    if rog && !compact: Path {
+        visible: parent.width > 180px;
+        x: 20px;
+        y: 0px;
+        width: 50px;
+        height: 3px;
+        viewbox-width: 50;
+        viewbox-height: 3;
+        fill: accent-bright;
+        commands: "M2 0H50L48 3H0Z";
+    }
+}

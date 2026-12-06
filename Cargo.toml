@@ -1,0 +1,129 @@
+[package]
+name = "darkboard-poc"
+version = "0.1.0-beta.19"
+edition = "2024"
+license = "GPL-3.0-only"
+repository = "https://github.com/negaterium/darkboard"
+default-run = "darkboard-poc"
+
+[dependencies]
+slint = { version = "=1.19.0", default-features = false, features = ["std", "compat-1-2", "backend-winit", "accessibility", "unstable-winit-030"] }
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+url = { version = "=2.5.8", optional = true }
+raw-window-handle = { version = "=0.6.2", optional = true }
+windows-sys = { version = "=0.61.2", optional = true, features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_Graphics_Gdi", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinHttp", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_DataExchange", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Ole", "Win32_System_Performance", "Win32_System_ProcessStatus", "Win32_System_Registry", "Win32_System_StationsAndDesktops", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_System_WindowsProgramming", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Controls_Dialogs", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "=0.62.2", default-features = false, optional = true, features = ["Foundation_Collections", "Media_Control", "Media_MediaProperties", "Storage_Streams", "Win32_Graphics_Dxgi", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_System_WinRT"] }
+windows-core = { version = "=0.62.2", optional = true }
+windows-future = { version = "=0.3.2", optional = true }
+base64 = { version = "=0.23.1", optional = true }
+image = { version = "=0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"], optional = true }
+png = { version = "=0.18.1", optional = true }
+
+[target.'cfg(windows)'.dependencies]
+arboard = { version = "=3.7.0", default-features = false, optional = true }
+
+[build-dependencies]
+slint-build = "=1.19.0"
+
+[features]
+default = ["renderer-software", "home-platform", "ai-local"]
+renderer-software = ["slint/renderer-software"]
+renderer-femtovg = ["slint/renderer-femtovg"]
+home-platform = ["dep:windows-sys"]
+weather-live = ["home-platform"]
+media-live = ["dep:windows", "dep:windows-core", "dep:windows-future", "dep:windows-sys", "dep:image"]
+lab-live = ["home-platform"]
+window-platform = ["dep:raw-window-handle", "dep:windows-sys", "slint/raw-window-handle-06"]
+shell-platform = ["window-platform"]
+tray-live = ["slint/system-tray"]
+shell-spike = ["shell-platform"]
+shell-live = ["shell-platform", "tray-live", "windows-sys/Win32_System_Registry"]
+hook-live = ["shell-live"]
+telemetry-platform = ["dep:windows-sys"]
+gpu-adapters-live = ["telemetry-platform", "dep:windows"]
+telemetry-live = ["telemetry-platform", "window-platform"]
+process-live = ["telemetry-platform", "window-platform"]
+io-live = ["telemetry-platform", "window-platform"]
+drive-live = ["telemetry-live"]
+ai-local = ["dep:url", "dep:windows-sys", "dep:base64", "dep:png", "dep:image", "dep:arboard"]
+codex-live = ["window-platform", "dep:base64", "dep:png", "dep:image", "dep:arboard"]
+copilot-live = ["window-platform", "dep:base64", "dep:png", "dep:image", "dep:arboard"]
+
+[[bin]]
+name = "shortcut-spike"
+path = "src/bin/shortcut_spike.rs"
+required-features = ["shell-spike"]
+
+[[bin]]
+name = "single-instance-spike"
+path = "src/bin/single_instance_spike.rs"
+required-features = ["shell-spike"]
+
+[[bin]]
+name = "telemetry-spike"
+path = "src/bin/telemetry_spike.rs"
+required-features = ["telemetry-platform"]
+
+[[bin]]
+name = "gpu-spike"
+path = "src/bin/gpu_spike.rs"
+required-features = ["telemetry-platform", "gpu-adapters-live"]
+
+[[bin]]
+name = "drive-spike"
+path = "src/bin/drive_spike.rs"
+required-features = ["telemetry-platform"]
+
+[[bin]]
+name = "drive-live-spike"
+path = "src/bin/drive_live_spike.rs"
+required-features = ["drive-live"]
+
+[[bin]]
+name = "process-spike"
+path = "src/bin/process_spike.rs"
+required-features = ["telemetry-platform"]
+
+[[bin]]
+name = "io-spike"
+path = "src/bin/io_spike.rs"
+required-features = ["telemetry-platform"]
+
+[[bin]]
+name = "text-input-spike"
+path = "src/bin/text_input_spike.rs"
+required-features = ["renderer-software"]
+
+[[bin]]
+name = "weather-spike"
+path = "src/bin/weather_spike.rs"
+required-features = ["weather-live"]
+
+[[bin]]
+name = "geocoding-spike"
+path = "src/bin/geocoding_spike.rs"
+required-features = ["weather-live"]
+
+[[bin]]
+name = "lab-spike"
+path = "src/bin/lab_spike.rs"
+required-features = ["lab-live"]
+
+[[bin]]
+name = "codex-spike"
+path = "src/bin/codex_spike.rs"
+required-features = ["codex-live"]
+
+[[bin]]
+name = "codex-fixture"
+path = "src/bin/codex_fixture.rs"
+required-features = ["codex-live"]
+
+[profile.release]
+codegen-units = 1
+# Line tables keep panic backtraces symbolised; the symbol strip keeps the binary small.
+debug = 1
+lto = "thin"
+opt-level = 3
+strip = "debuginfo"

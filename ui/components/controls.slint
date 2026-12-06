@@ -1,0 +1,164 @@
+export component ThemedNotesViewModeButton inherits Rectangle {
+    in property <color> theme-accent;
+    in property <color> theme-accent-bright;
+    in property <color> theme-accent-surface;
+    in property <color> theme-accent-surface-pressed;
+    in property <color> theme-border-soft;
+    in property <color> theme-surface-hover;
+    in property <color> theme-surface-raised;
+    in property <color> theme-text-secondary;
+    in property <string> label;
+    in property <bool> active;
+    in property <bool> larger-text;
+    callback clicked();
+
+    width: label == "Simple view" ? (larger-text ? 108px : 94px) : (larger-text ? 96px : 82px);
+    height: larger-text ? 34px : 32px;
+    border-radius: 8px;
+    background: pointer.pressed ? theme-accent-surface-pressed :
+        pointer.has-hover ? theme-surface-hover :
+        active ? theme-accent-surface : theme-surface-raised;
+    border-width: active || pointer.has-hover || keyboard.has-focus ? 1px : 0px;
+    border-color: active || keyboard.has-focus ? theme-accent : theme-border-soft;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-enabled: true;
+    accessible-action-default => { clicked(); }
+    forward-focus: keyboard;
+
+    Text {
+        text: label;
+        color: active ? theme-accent-bright : theme-text-secondary;
+        font-size: larger-text ? 13px : 11px;
+        font-weight: active ? 700 : 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    pointer := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => {
+            keyboard.focus();
+            root.clicked();
+        }
+    }
+    keyboard := FocusScope {
+        width: 0px;
+        height: 0px;
+        key-pressed(event) => {
+            if (event.text == Key.Space || event.text == Key.Return) {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+}
+
+export component ThemedCalculatorKeyButton inherits Rectangle {
+    in property <color> theme-accent;
+    in property <color> theme-accent-bright;
+    in property <color> theme-accent-surface;
+    in property <color> theme-accent-surface-pressed;
+    in property <color> theme-border-soft;
+    in property <color> theme-on-accent;
+    in property <color> theme-surface-hover;
+    in property <color> theme-surface-raised;
+    in property <color> theme-text;
+    in property <string> label;
+    in property <string> key;
+    in property <int> variant: 0;
+    in property <bool> larger-text;
+    callback pressed(string);
+
+    height: larger-text ? 52px : 46px;
+    horizontal-stretch: 1;
+    border-radius: 10px;
+    border-width: variant == 3 || pointer.has-hover ? 1px : 0px;
+    border-color: variant == 3 ? theme-accent : theme-border-soft;
+    background: pointer.pressed ? theme-accent-surface-pressed :
+        variant == 3 ? theme-accent :
+        variant == 1 ? theme-accent-surface :
+        pointer.has-hover ? theme-surface-hover : theme-surface-raised;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-enabled: true;
+    accessible-action-default => { root.pressed(root.key); }
+
+    Text {
+        text: label;
+        color: variant == 3 ? theme-on-accent :
+            variant == 1 ? theme-accent-bright : theme-text;
+        font-size: larger-text ? 18px : 16px;
+        font-weight: variant == 3 ? 700 : 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    pointer := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.pressed(root.key); }
+    }
+}
+
+export component ThemedPlaybackButton inherits Rectangle {
+    in property <color> theme-accent;
+    in property <color> theme-accent-surface;
+    in property <color> theme-accent-surface-pressed;
+    in property <color> theme-border-strong;
+    in property <color> theme-on-accent;
+    in property <color> theme-surface-hover;
+    in property <color> theme-surface-raised;
+    in property <color> theme-text-bright;
+    in property <color> theme-text-disabled;
+    in property <string> action;
+    in property <bool> enabled;
+    in property <bool> playing;
+    callback clicked;
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    background: enabled && touch-area.pressed
+        ? (action == "play-pause" ? theme-accent-surface-pressed : theme-surface-hover)
+        : enabled && touch-area.has-hover
+            ? (action == "play-pause" ? theme-accent-surface : theme-surface-hover)
+            : action == "play-pause" && enabled ? theme-accent : theme-surface-raised;
+    border-width: 1px;
+    border-color: enabled && touch-area.has-hover ? theme-accent : theme-border-strong;
+    accessible-role: button;
+    accessible-label: action == "previous" ? "Previous" : action == "next" ? "Next" : action == "shuffle" ? "Shuffle" : action == "repeat" ? "Repeat" : "Play / Pause";
+    accessible-enabled: enabled;
+    accessible-action-default => { if enabled { clicked(); } }
+    forward-focus: keyboard;
+    Path {
+        x: 12px; y: 12px; width: 20px; height: 20px;
+        viewbox-width: 20; viewbox-height: 20;
+        fill: enabled ? (action == "play-pause" ? theme-on-accent : theme-text-bright) : theme-text-disabled;
+        commands: action == "previous" ? "M 3 3 L 5 3 L 5 17 L 3 17 Z M 16 3 L 7 10 L 16 17 Z" : action == "next" ? "M 15 3 L 17 3 L 17 17 L 15 17 Z M 4 3 L 13 10 L 4 17 Z" : action == "shuffle" ? "M 2 4 L 5 4 L 15 14 L 18 14 L 18 12 L 20 15 L 17 18 L 17 16 L 14 16 L 4 6 L 2 6 Z M 2 14 L 5 14 L 8 11 L 9 13 L 6 16 L 2 16 Z M 11 6 L 14 4 L 17 4 L 17 2 L 20 5 L 17 8 L 17 6 L 14 6 L 12 8 Z" : action == "repeat" ? "M 4 4 L 15 4 L 15 2 L 19 5 L 15 8 L 15 6 L 5 6 L 3 8 L 2 7 Z M 16 16 L 5 16 L 5 18 L 1 15 L 5 12 L 5 14 L 15 14 L 17 12 L 18 13 Z" : playing ? "M 4 3 L 7 3 L 7 17 L 4 17 Z M 12 3 L 15 3 L 15 17 L 12 17 Z" : "M 5 2 L 17 10 L 5 18 Z";
+    }
+    if enabled && keyboard.has-focus: Rectangle {
+        x: 3px;
+        y: 3px;
+        width: parent.width - 6px;
+        height: parent.height - 6px;
+        border-radius: 7px;
+        border-width: 2px;
+        border-color: action == "play-pause" && !touch-area.has-hover && !touch-area.pressed
+            ? theme-on-accent : theme-accent;
+        background: transparent;
+    }
+    touch-area := TouchArea {
+        enabled: root.enabled;
+        clicked => { keyboard.focus(); root.clicked(); }
+    }
+    keyboard := FocusScope {
+        enabled: root.enabled;
+        width: 0px;
+        height: 0px;
+        key-pressed(event) => {
+            if (root.enabled && (event.text == Key.Space || event.text == Key.Return)) {
+                if (!event.repeat) { root.clicked(); }
+                return accept;
+            }
+            reject
+        }
+    }
+}

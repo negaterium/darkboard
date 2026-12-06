@@ -1,0 +1,70 @@
+name: Windows CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows / ${{ matrix.configuration }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - configuration: default
+            features: ""
+          - configuration: beta-release-features
+            features: renderer-software,home-platform,ai-local,telemetry-live,gpu-adapters-live,process-live,io-live,drive-live,weather-live,media-live,lab-live,shell-live,hook-live,codex-live,copilot-live
+          - configuration: telemetry
+            features: renderer-software,telemetry-live
+          - configuration: weather-lab
+            features: renderer-software,weather-live,lab-live
+          - configuration: shell
+            features: renderer-software,shell-live
+          - configuration: media
+            features: renderer-software,media-live
+          - configuration: assistant-integrations
+            features: renderer-software,codex-live,copilot-live
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.97.1
+          targets: x86_64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Cargo check
+        shell: pwsh
+        run: |
+          if ('${{ matrix.features }}' -eq '') {
+            cargo check --locked
+          } else {
+            cargo check --locked --no-default-features --features '${{ matrix.features }}'
+          }
+
+      - name: Cargo test
+        shell: pwsh
+        run: |
+          if ('${{ matrix.features }}' -eq '') {
+            cargo test --locked
+          } else {
+            cargo test --locked --no-default-features --features '${{ matrix.features }}'
+          }
+
+      - name: Beta release binary build
+        if: matrix.configuration == 'beta-release-features'
+        shell: pwsh
+        run: cargo build --locked --release --no-default-features --features '${{ matrix.features }}' --target x86_64-pc-windows-msvc --bin darkboard-poc
