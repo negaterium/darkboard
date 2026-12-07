@@ -142,6 +142,11 @@ fn publish_history(ui: &AppWindow, store: &Store, selected: Option<usize>) {
     );
 }
 
+fn local_conversation_changed(_ui: &AppWindow) {
+    #[cfg(feature = "ai-voice")]
+    _ui.global::<crate::VoiceDictation>().invoke_invalidate();
+}
+
 fn publish_messages(ui: &AppWindow, store: &Store, selected: Option<usize>) {
     let messages = selected
         .and_then(|index| store.chats.get(index))
@@ -542,6 +547,7 @@ fn install_at(
                 .ok()
                 .filter(|index| *index < store.chats.len());
             if *selected.borrow() != index || index.is_none() {
+                local_conversation_changed(&ui);
                 reset_search_draft(&ui);
                 clear_sources(&ui);
                 *selected.borrow_mut() = index;
@@ -576,6 +582,9 @@ fn install_at(
                 return;
             }
             let current = *selected.borrow();
+            if current == Some(index) {
+                local_conversation_changed(&ui);
+            }
             store.chats.remove(index);
             let next_selected = current.and_then(|selected| {
                 if selected == index {
@@ -996,6 +1005,9 @@ fn install_at(
                 let mut chat = if let Some(index) = *selected {
                     store.chats.remove(index)
                 } else {
+                    // The first reply selects a new conversation. Reordering
+                    // an existing chat to the front keeps the same context.
+                    local_conversation_changed(&ui);
                     Chat {
                         title: prompt
                             .split_whitespace()
@@ -1207,6 +1219,14 @@ mod tests {
         let path = std::env::temp_dir().join(format!("darkboard-web-fixture-{}", std::process::id())).join("ai-chat.json");
         Store { connection, web_search_endpoint: endpoint, ..Store::default() }.save(&path).unwrap();
         let ui = AppWindow::new().unwrap();
+        #[cfg(feature = "ai-voice")]
+        let voice_invalidations = {
+            let count = Rc::new(std::cell::Cell::new(0));
+            let observed = Rc::clone(&count);
+            ui.global::<crate::VoiceDictation>()
+                .on_invalidate(move || observed.set(observed.get() + 1));
+            count
+        };
         let attachments = Arc::new(Mutex::new(Vec::new()));
         let _poll = install_at(&ui, Arc::clone(&attachments), Rc::new(|_, _| {}), Rc::new(ToolContext::default), path.clone());
         let wait_for_reply = || {
@@ -1224,6 +1244,8 @@ mod tests {
         assert!(model_requests.recv_timeout(Duration::from_secs(3)).unwrap().contains("Earlier private message"));
         wait_for_reply();
         assert!(search_requests.try_recv().is_err());
+        #[cfg(feature = "ai-voice")]
+        assert_eq!(voice_invalidations.get(), 1);
 
         attachments.lock().unwrap().push(Attachment::text("private.txt", "Private attachment evidence"));
         ui.set_ai_local_draft("approved café".into());
@@ -1263,6 +1285,18 @@ mod tests {
         let history = fs::read_to_string(&path).unwrap();
         assert!(history.contains("Fixture answer"));
         assert!(!history.contains("Fixture evidence") && !history.contains("Private attachment evidence"));
+        #[cfg(feature = "ai-voice")]
+        {
+            assert_eq!(voice_invalidations.get(), 1);
+            ui.invoke_ai_select_chat(0);
+            assert_eq!(voice_invalidations.get(), 1);
+            ui.invoke_ai_select_chat(-1);
+            assert_eq!(voice_invalidations.get(), 2);
+            ui.invoke_ai_select_chat(0);
+            assert_eq!(voice_invalidations.get(), 3);
+            ui.invoke_ai_delete_chat(0);
+            assert_eq!(voice_invalidations.get(), 4);
+        }
         fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 }

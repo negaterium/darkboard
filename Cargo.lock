@@ -920,6 +920,7 @@ version = "0.1.0-beta.19"
 dependencies = [
  "arboard",
  "base64",
+ "i-slint-core",
  "image",
  "png",
  "raw-window-handle",

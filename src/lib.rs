@@ -1,22 +1,30 @@
 pub mod activity;
 #[cfg(all(windows, feature = "ai-local"))]
 pub mod ai_chat;
-#[cfg(all(windows, feature = "ai-local"))]
-pub mod ai_web_search;
-#[cfg(feature = "ai-local")]
-pub mod ai_tools;
+#[cfg(all(windows, feature = "ai-voice"))]
+mod ai_voice;
+#[cfg(all(windows, feature = "ai-voice"))]
+pub use ai_voice::dictation as ai_voice_dictation;
+#[cfg(all(windows, feature = "ai-voice"))]
+pub use ai_voice::playback as ai_voice_playback;
+#[cfg(all(windows, feature = "ai-voice"))]
+pub use ai_voice::settings as ai_voice_settings;
 #[cfg(all(windows, feature = "telemetry-platform"))]
 pub mod afterburner_temperature;
+#[cfg(feature = "ai-local")]
+pub mod ai_tools;
+#[cfg(all(windows, feature = "ai-local"))]
+pub mod ai_web_search;
 pub mod app_log;
 pub mod attention;
 pub mod audio;
-#[cfg(all(windows, feature = "media-live"))]
-pub mod browser_history;
 #[cfg(all(windows, feature = "shell-live"))]
 pub mod autostart;
-pub mod codex;
-pub mod clipboard;
+#[cfg(all(windows, feature = "media-live"))]
+pub mod browser_history;
 pub mod calculator;
+pub mod clipboard;
+pub mod codex;
 pub mod cursor_monitor;
 pub mod drive;
 pub mod fixtures;
@@ -26,8 +34,8 @@ pub mod lab;
 pub mod media;
 pub mod notes;
 pub mod notification_sound;
-pub mod reminders;
 pub mod rates;
+pub mod reminders;
 pub mod scheduling;
 pub mod settings;
 pub mod settings_file_picker;
@@ -35,8 +43,8 @@ pub mod shortcut;
 pub mod state;
 pub mod temperature;
 pub mod todo;
-pub mod water;
 pub mod utilities;
+pub mod water;
 pub mod weather;
 pub mod youtube;
 
@@ -48,9 +56,9 @@ pub mod codex_live;
 pub mod copilot_live;
 
 #[cfg(any(feature = "ai-local", feature = "codex-live", feature = "copilot-live"))]
-pub mod codex_image;
-#[cfg(any(feature = "ai-local", feature = "codex-live", feature = "copilot-live"))]
 pub mod ai_attachments;
+#[cfg(any(feature = "ai-local", feature = "codex-live", feature = "copilot-live"))]
+pub mod codex_image;
 
 #[cfg(any(feature = "codex-live", feature = "copilot-live"))]
 pub mod workspace_picker;
@@ -101,5 +109,5 @@ pub mod hooks;
 #[cfg(all(feature = "shell-platform", windows))]
 pub mod desktop;
 
-#[cfg(all(feature = "window-platform", windows))]
+#[cfg(all(windows, any(feature = "window-platform", feature = "ai-voice")))]
 pub mod native_window;

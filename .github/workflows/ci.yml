@@ -23,7 +23,7 @@ jobs:
           - configuration: default
             features: ""
           - configuration: beta-release-features
-            features: renderer-software,home-platform,ai-local,telemetry-live,gpu-adapters-live,process-live,io-live,drive-live,weather-live,media-live,lab-live,shell-live,hook-live,codex-live,copilot-live
+            features: renderer-software,home-platform,ai-local,ai-voice,telemetry-live,gpu-adapters-live,process-live,io-live,drive-live,weather-live,media-live,lab-live,shell-live,hook-live,codex-live,copilot-live
           - configuration: telemetry
             features: renderer-software,telemetry-live
           - configuration: weather-lab

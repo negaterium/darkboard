@@ -18,6 +18,10 @@ slint::include_modules!();
 mod ai_copy;
 #[cfg(all(windows, feature = "ai-local"))]
 mod ai_ui;
+#[cfg(all(windows, feature = "ai-voice"))]
+mod ai_voice_preferences;
+#[cfg(all(windows, feature = "ai-voice"))]
+mod ai_voice_ui;
 mod theme_icons;
 
 use darkboard_poc::{
@@ -421,6 +425,8 @@ fn minimize_dashboard(ui: &AppWindow) {
     // Hiding the window removes its taskbar button while the tray icon keeps the app alive.
     if ui.hide().is_ok() {
         ui.set_dashboard_visible(false);
+        #[cfg(all(windows, feature = "ai-voice"))]
+        ui.global::<VoiceDictation>().invoke_invalidate();
     }
 }
 
@@ -3127,6 +3133,12 @@ fn main() -> Result<(), slint::PlatformError> {
 
     let ui = AppWindow::new()?;
     wiring::wire_dock_preferences(&ui);
+    #[cfg(all(windows, feature = "ai-voice"))]
+    let voice_runtime = {
+        let path = settings_file_path.with_file_name("voice.json");
+        ai_voice_preferences::wire(&ui, path.clone());
+        ai_voice_ui::wire(&ui, path)
+    };
     ui.set_youtube_download_busy(false);
     ui.set_youtube_download_progress(0.0);
     let youtube_download_control = Rc::new(RefCell::new(None::<YoutubeDownloadControl>));
@@ -6531,6 +6543,10 @@ fn main() -> Result<(), slint::PlatformError> {
         let notes_dirty_for_close = Rc::clone(&notes_dirty);
         let notes_clock_for_close = Rc::clone(&notes_save_clock);
         ui.window().on_close_requested(move || {
+            #[cfg(all(windows, feature = "ai-voice"))]
+            if let Some(ui) = weak.upgrade() {
+                ui.global::<VoiceDictation>().invoke_invalidate();
+            }
             let _ = flush_pending_notes(
                 &note_store_for_close,
                 &note_path_for_close,
@@ -8279,6 +8295,10 @@ fn main() -> Result<(), slint::PlatformError> {
                 state.search_browser = imported.search_browser.clone();
                 state.search_url = imported.search_url.clone();
             }
+            #[cfg(all(windows, feature = "ai-voice"))]
+            if imported.selected_tab != "AI" {
+                ui.global::<VoiceDictation>().invoke_invalidate();
+            }
             ui.set_selected_tab(imported.selected_tab.clone().into());
             ui.set_larger_text(imported.larger_text);
             ui.set_light_theme(imported.light_theme);
@@ -8806,6 +8826,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let settings_writer = settings_writer.clone();
         tray.on_exit_requested(move || {
             if let Some(ui) = weak.upgrade() {
+                #[cfg(all(windows, feature = "ai-voice"))]
+                ui.global::<VoiceDictation>().invoke_stop_accepting();
                 let state = state.borrow();
                 let selection = media_selection_state.borrow().clone();
                 let geometry = current_window_geometry(&ui);
@@ -8916,17 +8938,22 @@ fn main() -> Result<(), slint::PlatformError> {
     // dashboard must keep its event loop alive after Escape hides the only window so the tray
     // callbacks can restore it. The tray Exit action is the explicit quit path.
     #[cfg(feature = "shell-live")]
-    {
-        if !start_hidden {
-            show_dashboard(&ui)?;
-        }
-        slint::run_event_loop_until_quit()
-    }
+    let result = {
+        let show = if start_hidden {
+            Ok(())
+        } else {
+            show_dashboard(&ui)
+        };
+        show.and_then(|()| slint::run_event_loop_until_quit())
+    };
     #[cfg(not(feature = "shell-live"))]
-    {
+    let result = {
         ui.set_dashboard_visible(true);
         ui.run()
-    }
+    };
+    #[cfg(all(windows, feature = "ai-voice"))]
+    voice_runtime.shutdown(&ui);
+    result
 }
 
 #[cfg(test)]

@@ -29,6 +29,18 @@ Open the extracted folder and launch `Darkboard.exe` as your normal Windows user
 | Temperatures | Available readings depend on the hardware and sensor providers, such as HWiNFO, MSI Afterburner, or the NVIDIA driver. |
 | YouTube downloads | Install `yt-dlp` on PATH and Node.js at `C:\Program Files\nodejs\node.exe`. Make `ffmpeg` available for audio conversion and video merging. |
 
+### Voice dictation and read aloud
+
+The full beta build compiles in the optional voice feature. It stays off until you configure it, and it needs Windows, a microphone, and the local services below.
+
+1. Open Preferences and expand **Voice services**.
+2. For **Whisper** (dictation), enter the private or loopback IPv4 address and port of your Whisper service, tick **Approve new address (unencrypted HTTP)**, and choose **Save Whisper**. The microphone recording you submit is sent to that exact address over unencrypted HTTP. The approval is tied to that exact address; editing the address clears the approval. **Clear Whisper** removes the service.
+3. For **Kokoro** (read aloud), enter the service address and voice ID the same way, tick **Enable read-aloud**, and choose **Save Kokoro**. Read-aloud is off by default. Selected reply text is sent to Kokoro over unencrypted HTTP; Darkboard does not save the audio, and the service may retain the text. **Clear Kokoro** removes the service.
+4. In the Local AI chat, use **Record** to capture the microphone, **Finish** to send the recording for transcription, or **Cancel dictation** to discard it. The transcript is editable; choose **Use as draft**, or **Append** / **Replace** after confirming.
+5. On a Local AI reply, **Read aloud** sends the selected text to Kokoro, and **Stop reading** ends playback.
+
+Voice settings are saved as `voice.json` under `%LOCALAPPDATA%\Darkboard`. The voice path passed unit and loopback tests, but the live gates are unverified in this package: real Whisper and Kokoro servers, microphone and speaker devices, stalled-upload behavior, and OS-level coverage remain pending, so treat voice as experimental in the beta.
+
 ## Settings, updates, and removal
 
 Settings and feature data live under `%LOCALAPPDATA%\Darkboard`. To transfer settings, use Preferences export/import. Transfer the Home Lab inventory separately through the Home Lab page and enter protected API keys again on the destination PC.

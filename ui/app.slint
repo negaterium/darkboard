@@ -7,6 +7,251 @@ export struct AiMessageRow { user: bool, body: string, styled: styled-text }
 export struct AiSourceRow { title: string, link: string }
 export struct MediaHistoryEntry { label: string, youtube_video_id: string, history_index: int, can_resolve: bool }
 
+export enum DictationPhase { idle, opening, recording, transcribing, stopping, review, preparing, reading }
+export enum TranscriptAction { use-as-draft, append, replace }
+
+export global VoiceDictation {
+    in property <bool> available;
+    in property <bool> read-aloud-available;
+    in property <int> context-revision;
+    in property <DictationPhase> phase: DictationPhase.idle;
+    in property <bool> confirming;
+    in property <string> status;
+    in-out property <string> transcript;
+    callback record();
+    callback finish();
+    callback invalidate();
+    callback stop-accepting();
+    callback native-hidden(int);
+    callback whisper-checked(string);
+    callback kokoro-checked(bool, string, string);
+    callback read-aloud(int, int, string);
+    callback reading(int);
+    callback stop-reading();
+    callback recording(int);
+    callback reaped(int, string, string);
+    callback apply(TranscriptAction);
+    callback cancel-confirmation();
+}
+
+component VoiceDictationControls inherits VerticalLayout {
+    in property <bool> larger-text;
+    in property <bool> writable;
+    spacing: 5px;
+
+    if VoiceDictation.phase == DictationPhase.review: TextEdit {
+        height: larger-text ? 84px : 72px;
+        text <=> VoiceDictation.transcript;
+        accessible-label: "Dictation transcript";
+        placeholder-text: "Edit transcript";
+        font-size: larger-text ? 16px : 14px;
+    }
+
+    HorizontalLayout {
+        spacing: 6px;
+        if VoiceDictation.phase == DictationPhase.idle: Button {
+            text: "Record";
+            accessible-label: "Record audio for dictation";
+            clicked => { VoiceDictation.record(); }
+        }
+        if VoiceDictation.phase == DictationPhase.recording: Button {
+            text: "Finish";
+            accessible-label: "Finish recording and send audio to Whisper";
+            clicked => { VoiceDictation.finish(); }
+        }
+        if VoiceDictation.phase == DictationPhase.opening
+            || VoiceDictation.phase == DictationPhase.recording
+            || VoiceDictation.phase == DictationPhase.transcribing: Button {
+            text: "Cancel dictation";
+            clicked => { VoiceDictation.invalidate(); }
+        }
+        if VoiceDictation.phase == DictationPhase.preparing
+            || VoiceDictation.phase == DictationPhase.reading: Button {
+            text: "Stop reading";
+            clicked => { VoiceDictation.stop-reading(); }
+        }
+        if VoiceDictation.phase == DictationPhase.review && !VoiceDictation.confirming: Button {
+            text: "Use as draft";
+            enabled: root.writable && VoiceDictation.transcript != "";
+            clicked => { VoiceDictation.apply(TranscriptAction.use-as-draft); }
+        }
+        if VoiceDictation.phase == DictationPhase.review && !VoiceDictation.confirming: Button {
+            text: "Discard transcript";
+            clicked => { VoiceDictation.invalidate(); }
+        }
+        if VoiceDictation.phase == DictationPhase.review && VoiceDictation.confirming: Button {
+            text: "Append";
+            enabled: root.writable && VoiceDictation.transcript != "";
+            clicked => { VoiceDictation.apply(TranscriptAction.append); }
+        }
+        if VoiceDictation.phase == DictationPhase.review && VoiceDictation.confirming: Button {
+            text: "Replace";
+            enabled: root.writable && VoiceDictation.transcript != "";
+            clicked => { VoiceDictation.apply(TranscriptAction.replace); }
+        }
+        if VoiceDictation.phase == DictationPhase.review && VoiceDictation.confirming: Button {
+            text: "Cancel";
+            accessible-label: "Cancel draft changes";
+            clicked => { VoiceDictation.cancel-confirmation(); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    if VoiceDictation.status != "": Text {
+        text: VoiceDictation.status;
+        color: ThemePalette.text-muted;
+        font-size: larger-text ? 14px : 12px;
+        wrap: word-wrap;
+    }
+}
+
+export global VoicePreferences {
+    in property <bool> available: false;
+    in-out property <string> load-status;
+    in-out property <string> whisper-origin;
+    in-out property <string> whisper-approval;
+    in-out property <string> whisper-status;
+    in-out property <string> kokoro-origin;
+    in-out property <string> kokoro-approval;
+    in-out property <string> kokoro-voice-id;
+    in-out property <bool> read-aloud;
+    in-out property <string> kokoro-status;
+    callback load-requested();
+    callback save-whisper(bool);
+    callback save-kokoro(bool);
+}
+
+component VoiceOriginField inherits VerticalLayout {
+    in property <string> label;
+    in property <string> disclosure;
+    in property <bool> larger-text;
+    in-out property <string> origin;
+    in-out property <string> approved-origin;
+    callback edited();
+    private property <bool> approval-matches: root.origin != "" && root.approved-origin == root.origin;
+    changed approval-matches => { approval.checked = root.approval-matches; }
+
+    spacing: 5px;
+    Text {
+        text: root.label;
+        color: ThemePalette.text;
+        font-size: root.larger-text ? 16px : 14px;
+        font-weight: 700;
+    }
+    Text {
+        text: root.disclosure;
+        color: ThemePalette.text-secondary;
+        font-size: root.larger-text ? 14px : 12px;
+        wrap: word-wrap;
+    }
+    LineEdit {
+        text <=> root.origin;
+        placeholder-text: "http://IPv4:port";
+        accessible-label: root.label + " address";
+        edited => {
+            root.approved-origin = "";
+            approval.checked = false;
+            root.edited();
+        }
+    }
+    approval := CheckBox {
+        text: "Approve new address (unencrypted HTTP)";
+        enabled: root.origin != "";
+        font-size: root.larger-text ? 14px : 12px;
+        toggled => {
+            root.approved-origin = self.checked ? root.origin : "";
+            root.edited();
+        }
+    }
+}
+
+component VoiceSettingsSection inherits VerticalLayout {
+    in property <bool> larger-text;
+    in property <bool> open;
+    private property <bool> expanded: true;
+
+    changed open => {
+        if (root.open && root.expanded) { VoicePreferences.load-requested(); }
+    }
+
+    spacing: 8px;
+    HorizontalLayout {
+        Button {
+            text: root.expanded ? "Hide voice services" : "Voice services";
+            clicked => {
+                root.expanded = !root.expanded;
+                if (root.expanded) { VoicePreferences.load-requested(); }
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    if root.expanded: VerticalLayout {
+        spacing: 7px;
+        Text {
+            text: "Enter a private or loopback IPv4 address and port. Set up Whisper for dictation and Kokoro to read Local AI replies aloud.";
+            color: ThemePalette.text-secondary;
+            font-size: root.larger-text ? 14px : 12px;
+            wrap: word-wrap;
+        }
+        if VoicePreferences.load-status != "": Text {
+            text: VoicePreferences.load-status;
+            color: ThemePalette.danger;
+            font-size: root.larger-text ? 14px : 12px;
+            wrap: word-wrap;
+        }
+        VoiceOriginField {
+            label: "Whisper";
+            disclosure: "Whisper receives the microphone recording you submit for transcription.";
+            larger-text: root.larger-text;
+            origin <=> VoicePreferences.whisper-origin;
+            approved-origin <=> VoicePreferences.whisper-approval;
+            edited => { VoicePreferences.whisper-status = ""; }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Button { text: "Save Whisper"; clicked => { VoicePreferences.save-whisper(false); } }
+            Button { text: "Clear Whisper"; clicked => { VoicePreferences.save-whisper(true); } }
+        }
+        if VoicePreferences.whisper-status != "": Text {
+            text: VoicePreferences.whisper-status;
+            color: ThemePalette.text-secondary;
+            font-size: root.larger-text ? 14px : 12px;
+            wrap: word-wrap;
+        }
+        Rectangle { height: 1px; background: ThemePalette.border-soft; }
+        VoiceOriginField {
+            label: "Kokoro";
+            disclosure: "Read aloud sends the selected reply text to Kokoro over unencrypted HTTP. Darkboard does not save the audio. The service may retain the text.";
+            larger-text: root.larger-text;
+            origin <=> VoicePreferences.kokoro-origin;
+            approved-origin <=> VoicePreferences.kokoro-approval;
+            edited => { VoicePreferences.kokoro-status = ""; }
+        }
+        LineEdit {
+            text <=> VoicePreferences.kokoro-voice-id;
+            placeholder-text: "Kokoro voice ID";
+            accessible-label: "Kokoro voice ID";
+            edited => { VoicePreferences.kokoro-status = ""; }
+        }
+        CheckBox {
+            text: "Enable read-aloud";
+            font-size: root.larger-text ? 14px : 12px;
+            checked <=> VoicePreferences.read-aloud;
+            toggled => { VoicePreferences.kokoro-status = ""; }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Button { text: "Save Kokoro"; clicked => { VoicePreferences.save-kokoro(false); } }
+            Button { text: "Clear Kokoro"; clicked => { VoicePreferences.save-kokoro(true); } }
+        }
+        if VoicePreferences.kokoro-status != "": Text {
+            text: VoicePreferences.kokoro-status;
+            color: ThemePalette.text-secondary;
+            font-size: root.larger-text ? 14px : 12px;
+            wrap: word-wrap;
+        }
+    }
+}
+
 component NoteRowIconButton inherits Rectangle {
     in property <string> label;
     in property <string> glyph;
@@ -369,7 +614,9 @@ component AiMessageBubble inherits HorizontalLayout {
     in property <bool> user;
     in property <bool> larger-text;
     in property <bool> can-copy: true;
+    in property <bool> can-read-aloud;
     callback copy();
+    callback read-aloud();
     if user: Rectangle { horizontal-stretch: 1; }
     Rectangle {
         width: min(parent.width * 0.88, 720px);
@@ -392,6 +639,11 @@ component AiMessageBubble inherits HorizontalLayout {
                 if can-copy && body != "": Button {
                     text: "Copy";
                     clicked => { copy(); }
+                }
+                if can-read-aloud: Button {
+                    text: "Read aloud";
+                    enabled: VoiceDictation.phase == DictationPhase.idle;
+                    clicked => { read-aloud(); }
                 }
             }
             if formatted: StyledText {
@@ -2765,7 +3017,13 @@ export component AppWindow inherits Window {
     in property <[AiSourceRow]> ai-web-sources;
     in-out property <bool> ai-web-sources-open: false;
     in-out property <bool> ai-web-sources-dismissed: false;
-    changed ai-provider-local => { ai-web-provider-changed(); }
+    changed ai-config-open => {
+        if (ai-config-open && VoiceDictation.available) { VoiceDictation.stop-reading(); }
+    }
+    changed ai-provider-local => {
+        if (VoiceDictation.available && !ai-provider-local) { VoiceDictation.invalidate(); }
+        ai-web-provider-changed();
+    }
     private property <bool> ai-context-open: false;
     in-out property <bool> ai-context-preview-open: false;
     in-out property <string> ai-attachment-text: "";
@@ -3155,7 +3413,13 @@ export component AppWindow inherits Window {
     changed selected-tab => {
         main-page-scroll.content-y = 0px;
         if (selected-tab == "Home Lab") { lab-service-scroll-y = 0px; }
-        if (selected-tab != "AI") { ai-config-open = false; }
+        if (selected-tab != "AI") {
+            ai-config-open = false;
+            if (VoiceDictation.available) { VoiceDictation.invalidate(); }
+        }
+    }
+    changed dashboard-visible => {
+        if (VoiceDictation.available && !dashboard-visible) { VoiceDictation.invalidate(); }
     }
     changed lab-expanded-service-id => {
         if (lab-expanded-service-id == "") { lab-expanded-service-index = -1; }
@@ -5612,6 +5876,7 @@ export component AppWindow inherits Window {
                                             selected: ai-provider-codex;
                                             larger-text: root.larger-text;
                                             clicked => {
+                                                if (VoiceDictation.available && ai-provider-local) { VoiceDictation.invalidate(); }
                                                 ai-provider-local = false;
                                                 ai-provider-copilot = false;
                                                 if (ai-attention-provider == "codex" && !codex-approval-pending) {
@@ -5630,6 +5895,7 @@ export component AppWindow inherits Window {
                                             selected: ai-provider-copilot;
                                             larger-text: root.larger-text;
                                             clicked => {
+                                                if (VoiceDictation.available && ai-provider-local) { VoiceDictation.invalidate(); }
                                                 ai-provider-local = false;
                                                 ai-provider-copilot = true;
                                                 if (ai-attention-provider == "copilot") {
@@ -5672,7 +5938,7 @@ export component AppWindow inherits Window {
                                         x: (parent.width - self.width) / 2;
                                         padding: 4px;
                                         spacing: 8px;
-                                        for message in (ai-provider-local ? ai-messages : ai-provider-copilot ? copilot-messages : codex-messages): AiMessageBubble {
+                                        for message[row] in (ai-provider-local ? ai-messages : ai-provider-copilot ? copilot-messages : codex-messages): AiMessageBubble {
                                             body: message.body;
                                             styled: message.styled;
                                             formatted: true;
@@ -5680,6 +5946,8 @@ export component AppWindow inherits Window {
                                             user: message.user;
                                             larger-text: root.larger-text;
                                             copy => { if (ai-provider-local) { ai-copy(message.body); } else if (ai-provider-copilot) { copilot-copy-message(message.body); } else { codex-copy-message(message.body); } }
+                                            can-read-aloud: ai-provider-local && VoiceDictation.read-aloud-available && !message.user && message.body != "";
+                                            read-aloud => { VoiceDictation.read-aloud(VoiceDictation.context-revision, row, message.body); }
                                         }
                                         if ai-provider-local && !ai-local-busy && ai-web-sources.length > 0 && !ai-web-sources-dismissed: VerticalLayout {
                                             spacing: 4px;
@@ -6002,6 +6270,10 @@ export component AppWindow inherits Window {
                                             }
                                         }
                                         height: larger-text ? 68px : 58px;
+                                    }
+                                    if ai-provider-local && VoiceDictation.available: VoiceDictationControls {
+                                        larger-text: root.larger-text;
+                                        writable: ai-local-available && !ai-local-busy;
                                     }
                                 }
                             }
@@ -6330,6 +6602,10 @@ export component AppWindow inherits Window {
                 preferences-open: root.preferences-open;
                 navigate(tab) => {
                     if (calendar-open) { toggle-calendar(); }
+                    if (VoiceDictation.available && selected-tab == "AI" && ai-provider-local &&
+                        (tab != "AI" || (ai-attention-provider != "" && ai-attention-provider != "local"))) {
+                        VoiceDictation.invalidate();
+                    }
                     if (tab == "AI" && ai-attention-provider != "") {
                         ai-provider-local = ai-attention-provider == "local";
                         ai-provider-copilot = ai-attention-provider == "copilot";
@@ -6610,6 +6886,10 @@ export component AppWindow inherits Window {
                             wrap: word-wrap;
                         }
                         AboutSlint { height: 110px; }
+                    }
+                    if VoicePreferences.available: VoiceSettingsSection {
+                        larger-text: root.larger-text;
+                        open: root.preferences-open;
                     }
                     Rectangle { height: 1px; background: ThemePalette.border-soft; }
                     Text {

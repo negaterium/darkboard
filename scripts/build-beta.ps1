@@ -18,6 +18,7 @@ try {
         "renderer-software",
         "home-platform",
         "ai-local",
+        "ai-voice",
         "telemetry-live",
         "gpu-adapters-live",
         "process-live",
@@ -97,6 +98,11 @@ try {
     }
 
     $ExecutableHash = (Get-FileHash -LiteralPath $PackagedExecutable -Algorithm SHA256).Hash
+    $RustcVersionOutput = & rustc -Vv
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not read the Rust toolchain version; rustc exited with code $LASTEXITCODE"
+    }
+    $ToolchainVersion = $RustcVersionOutput | Select-Object -First 1
     $BuildInfo = @"
 Product: Darkboard
 Version: $Version
@@ -106,7 +112,7 @@ Renderer: software
 Features: $FeatureArgument
 Source revision: $Revision
 Source state: $SourceState
-Toolchain: $(& rustc -Vv | Select-Object -First 1)
+Toolchain: $ToolchainVersion
 Runtime packaging: one executable; Windows system DLLs; statically linked C runtime
 Executable SHA-256: $ExecutableHash
 "@
